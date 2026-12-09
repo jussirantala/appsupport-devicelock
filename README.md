@@ -54,17 +54,39 @@ Three small, reversible pieces:
 ```sh
 git clone https://github.com/jussirantala/appsupport-devicelock
 cd appsupport-devicelock
-cp config.example config
-# edit ./config: set PIN to your chosen digits, and INSTANCE (normally "defaultuser")
-sudo ./install.sh
+sudo ./install.sh          # prompts for the PIN (hidden); nothing else needed
 ```
 
-`install.sh` does everything: installs the Gatekeeper files, builds and installs the patched
-`services.jar`, installs and enables the two systemd units, restarts AppSupport, sets the
-PIN, and verifies that the Android user ends up `RUNNING_UNLOCKED` with keyguard
-`secure=true`.
+Optionally `cp config.example config` first to preset `PIN`, `INSTANCE`
+(normally `defaultuser`) and `AUTOUNLOCK`. If `PIN` is left blank the installer
+prompts for it and does not write it to a file.
+
+`install.sh`:
+
+1. **Runs a compatibility check first** (see below) and aborts, changing nothing, if the
+   device is unsupported.
+2. Installs the Gatekeeper files and builds + installs the patched `services.jar`.
+3. Installs and enables the systemd unit(s).
+4. **Backs up** the current Android lock state to `/opt/appsupport-devicelock/backup/`.
+5. Restarts AppSupport, sets the PIN, and verifies the keyguard reports `secure=true`.
 
 After it finishes, open the app and, when it asks for your screen lock, enter the PIN.
+
+### Compatibility check
+
+Before touching anything, the installer confirms: AppSupport is present and its image mounts;
+the bundled software Gatekeeper binary exists; the Android ABI (warns if not `arm64-v8a`);
+and a **non-destructive trial patch** proving `PhoneWindowManager.isKeyguardSecure` is present
+and uniquely patchable in this exact `services.jar`. If any check fails it exits before
+modifying the system.
+
+### Auto-unlock vs. manual (`AUTOUNLOCK`)
+
+- `AUTOUNLOCK=yes` (default): the PIN is stored in an on-device script so the Android user
+  unlocks automatically at each start. Simplest.
+- `AUTOUNLOCK=no`: the PIN is stored nowhere; you enter it in the app's own prompt, and the
+  Android user stays "locked" after each AppSupport start until then. Run `sudo ./unlock.sh`
+  to unlock manually. More secure — recommended if you set `PIN` to your Sailfish code.
 
 ## After a Sailfish / AppSupport update
 
@@ -79,9 +101,13 @@ sudo ./install.sh
 ## Uninstall
 
 ```sh
-sudo ./uninstall.sh                 # remove the shim, keep the Android PIN
+sudo ./uninstall.sh                    # remove the shim, keep the Android PIN
 sudo ./uninstall.sh --clear-pin 1234   # also clear the PIN
+sudo ./uninstall.sh --restore [FILE]   # also restore a lock backup (best effort)
 ```
+
+Backups made by the installer (in `/opt/appsupport-devicelock/backup/`) are **kept** on
+uninstall. `--restore` uses the newest backup if no file is given.
 
 ## Security
 
@@ -91,6 +117,9 @@ sudo ./uninstall.sh --clear-pin 1234   # also clear the PIN
 - Apps that require a device lock will still prompt for this PIN before sensitive actions.
 - Making the framework always report a secure keyguard is a deliberate **compatibility
   shim**: it tells Android apps that a lock exists so they stop refusing to run.
+- Set `AUTOUNLOCK=no` if you want the PIN stored nowhere on disk (at the cost of a manual
+  unlock after each AppSupport restart). This is the right choice if you reuse your Sailfish
+  device-lock code as the PIN.
 
 ## Scope
 
@@ -114,6 +143,7 @@ and your `config`.)
 | `tools/build-patch.sh` | Builds a patched `services.jar`, prints the original's sha256 |
 | `tools/patch-apply.sh.in` | Per-start bind-mount script (templated) |
 | `tools/autounlock.sh.in` | Per-start PIN-entry script (templated) |
+| `unlock.sh` | Manually unlock the Android user (for `AUTOUNLOCK=no`) |
 | `systemd/*.service.in` | systemd unit templates |
 
 Installed files live under `/opt/appsupport-devicelock/` and `/opt/appsupport/vendor/etc/`;
