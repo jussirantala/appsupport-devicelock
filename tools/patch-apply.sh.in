@@ -1,0 +1,17 @@
+#!/bin/sh
+# Bind-mount the patched services.jar (PhoneWindowManager.isKeyguardSecure -> true)
+# over AppSupport's read-only copy. Runs before AppSupport starts, each start.
+# Only applies if the live jar is the exact version the patch was built from, so
+# an AppSupport update harmlessly disables the patch instead of corrupting it.
+T=/opt/appsupport/rootfs/system/framework/services.jar
+P=/opt/appsupport-devicelock/services.jar
+ORIG=@ORIGSHA@
+grep -q " $T " /proc/self/mountinfo && { echo "already mounted"; exit 0; }
+[ -f "$T" ] || { echo "target missing (AppSupport not mounted yet)"; exit 0; }
+[ -f "$P" ] || { logger -t appsupport-devicelock "patched jar missing"; exit 0; }
+if [ "$(sha256sum "$T" | cut -d' ' -f1)" != "$ORIG" ]; then
+  logger -t appsupport-devicelock "services.jar changed (AppSupport update?) - NOT applying patch"
+  exit 0
+fi
+mount --bind "$P" "$T" && mount -o remount,bind,ro "$T" \
+  && logger -t appsupport-devicelock "patched services.jar mounted"

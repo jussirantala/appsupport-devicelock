@@ -1,0 +1,12 @@
+# appsupport-devicelock configuration.
+# Copy to "config" (same directory) and edit before running ./install.sh.
+
+# AppSupport systemd instance / user. On most Sailfish devices this is the
+# primary user, "defaultuser". Check with:  systemctl list-units '*appsupport@*'
+INSTANCE=defaultuser
+
+# The Android lock PIN to create (digits only, 4-16).
+# NOTE: this PIN is stored on the device so AppSupport can auto-unlock the
+# Android user at every start. It therefore adds NO real security on its own;
+# the Sailfish device lock is what actually protects the phone. See README.
+PIN=0000

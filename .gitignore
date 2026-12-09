@@ -1,0 +1,8 @@
+# Never commit Jolla's framework binary or per-device artifacts
+config
+*.jar
+*.odex
+*.vdex
+*.art
+*.apk
+/tmp/

@@ -1,0 +1,12 @@
+[Unit]
+Description=Auto-unlock the Android user in AppSupport (device-lock shim)
+After=appsupport@@INSTANCE@.service
+BindsTo=appsupport@@INSTANCE@.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/appsupport-devicelock/autounlock.sh
+TimeoutSec=240
+
+[Install]
+WantedBy=appsupport@@INSTANCE@.service

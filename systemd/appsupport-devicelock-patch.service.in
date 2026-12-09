@@ -1,0 +1,14 @@
+[Unit]
+Description=Bind patched services.jar into AppSupport (isKeyguardSecure device-lock shim)
+After=appsupport-prepare@@INSTANCE@.service
+Before=appsupport@@INSTANCE@.service
+PartOf=appsupport@@INSTANCE@.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/appsupport-devicelock/patch-apply.sh
+ExecStop=-/bin/umount /opt/appsupport/rootfs/system/framework/services.jar
+
+[Install]
+WantedBy=appsupport@@INSTANCE@.service
