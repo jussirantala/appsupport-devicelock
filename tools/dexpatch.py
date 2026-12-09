@@ -1,7 +1,7 @@
 """Patch a method in a stored (uncompressed) dex inside a jar to `const/4 v0, <val>; return v0`.
 usage: dexpatch.py in.jar out.jar 'Lpkg/Class;' methodName proto_shorty [value] [--dry]
 Matches every method with that class/name/shorty. Rest of body is filled with nop."""
-import sys, zipfile, struct, zlib, hashlib, shutil
+import sys, zipfile, struct, zlib, hashlib
 
 def uleb(b, o):
     r = s = 0
@@ -55,6 +55,8 @@ def main():
         if not info.filename.endswith('.dex'):
             continue
         assert info.compress_type == 0, 'dex must be stored'
+        # M8: assert no data descriptor (flag bit 3) — CRC also lives there
+        assert info.flag_bits & 8 == 0, 'data descriptors not supported'
         lh = info.header_offset
         assert raw[lh:lh + 4] == b'PK\x03\x04'
         nl, el = struct.unpack_from('<HH', raw, lh + 26)
@@ -64,6 +66,8 @@ def main():
         for code, c, n, sh in hits:
             regs, ins, outs, tries, dbg, ninsns = struct.unpack_from('<4HII', b, code)
             print(f'{info.filename}: {c}->{n} shorty={sh} regs={regs} ins={ins} insns={ninsns} tries={tries} code@{code:#x}')
+            # M9: methods with try blocks are unsupported (handler targets land on nops)
+            assert tries == 0, 'method has try blocks; unsupported'
             assert regs >= 1 and ninsns >= 2
             p = code + 16
             body = bytearray(2 * ninsns)
@@ -77,17 +81,23 @@ def main():
             raw[start:start + info.file_size] = b
             crc = zlib.crc32(bytes(b)) & 0xffffffff
             struct.pack_into('<I', raw, lh + 14, crc)
-            # central directory entry
-            cd = raw.find(b'PK\x01\x02' , 0)
-            while cd != -1:
-                cnl = struct.unpack_from('<H', raw, cd + 28)[0]
-                if raw[cd + 46:cd + 46 + cnl].decode() == info.filename:
+            # M8: walk the real central directory from z.start_dir, compare bytes
+            cd = z.start_dir
+            for entry in z.infolist():
+                nl, el, cl = struct.unpack_from('<HHH', raw, cd + 28)
+                if raw[cd + 46:cd + 46 + nl] == info.orig_filename.encode():
                     struct.pack_into('<I', raw, cd + 16, crc)
                     break
-                cd = raw.find(b'PK\x01\x02', cd + 46)
+                cd += 46 + nl + el + cl
     print('patched methods:', done)
+    # M8: exit non-zero if nothing was patched in non-dry mode
+    if not dry and done == 0:
+        sys.exit('error: no methods patched')
     if done and not dry:
         open(dst, 'wb').write(raw)
-        zipfile.ZipFile(dst).testzip() is None and print('zip CRC check ok')
+        bad = zipfile.ZipFile(dst).testzip()
+        if bad is not None:
+            sys.exit('zip CRC check FAILED')
+        print('zip CRC check ok')
 
 main()

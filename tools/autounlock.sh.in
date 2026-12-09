@@ -4,12 +4,18 @@
 # after every start because AppSupport has no lock screen to type the PIN on.
 PIN=@PIN@
 A=/usr/sbin/appsupport-attach
+# M2: pin_cmd helper — passes PIN via stdin
+pin_cmd() {
+  case "$1" in
+    set-pin) printf '%s\n' "$PIN" | $A /system/bin/sh -c 'read -r p; locksettings set-pin "$p"' ;;
+    *)       printf '%s\n' "$PIN" | $A /system/bin/sh -c 'read -r p; locksettings '"$1"' --old "$p"' ;;
+  esac; }
 i=0
 while [ $i -lt 90 ]; do
   if [ "$($A /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
     sleep 5
-    $A /system/bin/sh -c "locksettings verify --old $PIN" >/dev/null 2>&1
-    st=$($A /system/bin/sh -c 'am get-started-user-state 0' 2>/dev/null)
+    pin_cmd verify >/dev/null 2>&1
+    st=$($A /system/bin/sh -c 'am get-started-user-state 0' 2>/dev/null) || true
     logger -t appsupport-devicelock "user0 after unlock: $st"
     exit 0
   fi

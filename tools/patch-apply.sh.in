@@ -6,12 +6,13 @@
 T=/opt/appsupport/rootfs/system/framework/services.jar
 P=/opt/appsupport-devicelock/services.jar
 ORIG=@ORIGSHA@
-grep -q " $T " /proc/self/mountinfo && { echo "already mounted"; exit 0; }
-[ -f "$T" ] || { echo "target missing (AppSupport not mounted yet)"; exit 0; }
+grep -q " $T " /proc/self/mountinfo && { logger -t appsupport-devicelock "already mounted"; exit 0; }
+[ -f "$T" ] || { logger -t appsupport-devicelock "target missing (AppSupport not mounted yet)"; exit 0; }
 [ -f "$P" ] || { logger -t appsupport-devicelock "patched jar missing"; exit 0; }
 if [ "$(sha256sum "$T" | cut -d' ' -f1)" != "$ORIG" ]; then
   logger -t appsupport-devicelock "services.jar changed (AppSupport update?) - NOT applying patch"
   exit 0
 fi
-mount --bind "$P" "$T" && mount -o remount,bind,ro "$T" \
-  && logger -t appsupport-devicelock "patched services.jar mounted"
+mount --bind "$P" "$T" || { logger -t appsupport-devicelock "mount --bind failed"; exit 1; }
+mount -o remount,bind,ro "$T" || { umount "$T" 2>/dev/null; logger -t appsupport-devicelock "remount,ro failed; unmounted"; exit 1; }
+logger -t appsupport-devicelock "patched services.jar mounted"
